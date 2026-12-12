@@ -135,10 +135,10 @@ PATCH_VBMETA_FLAG=auto;
 
 . tools/ak3-core.sh;
 
-ui_print("=================================");
-ui_print(" Note3 (jason) - Enhanced Kernel");
-ui_print(" 4.19 + BakaSU + BBR + F2FS");
-ui_print("=================================");
+ui_print "=================================";
+ui_print " Note3 (jason) - Enhanced Kernel";
+ui_print " 4.19 + BakaSU + BBR + F2FS";
+ui_print "=================================";
 
 dump_boot;
 write_boot;
