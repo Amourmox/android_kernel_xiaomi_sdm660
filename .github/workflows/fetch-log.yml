@@ -18,11 +18,11 @@ jobs:
         with:
           ref: ci/fetch-log
 
-      - name: Download build-log artifact from run 48952072356
+      - name: Download build-log artifact from run 48956466458
         uses: actions/download-artifact@v4
         with:
           name: build-log
-          run-id: 48952072356
+          run-id: 48956466458
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: captured
 
@@ -55,10 +55,10 @@ jobs:
         run: |
           git config user.name "WorkBuddy"
           git config user.email "workbuddy@local"
-          git checkout --orphan log-capture-run2
+          git checkout --orphan log-capture-run4
           git rm -rf --cached . >/dev/null 2>&1 || true
           [ -f build.log ] && cp build.log BUILD_LOG.txt
           [ -f final.config ] && cp final.config FINAL_CONFIG.txt
           git add -f BUILD_LOG.txt FINAL_CONFIG.txt 2>/dev/null || true
-          git commit -m "Capture build.log from Actions run 48952072356" || echo "nothing to commit"
-          git push -f origin log-capture-run2
+          git commit -m "Capture build.log from Actions run 48956466458" || echo "nothing to commit"
+          git push -f origin log-capture-run4
