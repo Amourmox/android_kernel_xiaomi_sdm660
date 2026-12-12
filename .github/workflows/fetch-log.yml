@@ -41,11 +41,11 @@ jobs:
           CFG=$(find captured -name '.config' -print -quit)
           [ -n "$CFG" ] && cp "$CFG" final.config || true
           echo "=== ERROR LINES (grep) ==="
-          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target|ksu_|hook|KHDR|KALLSYMS' build.log | tail -120 || true
-          echo "=== LAST 120 LINES ==="
-          tail -120 build.log
+          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target|ksu_|hook|KHDR|KALLSYMS' build.log | head -200 || true
+          echo "=== LAST 60 LINES ==="
+          tail -60 build.log
           echo "=== emit as annotations ==="
-          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target' build.log | tail -20 | while IFS= read -r line; do
+          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target' build.log | head -80 | while IFS= read -r line; do
             line=${line//'%'/'%25'}; line=${line//$'\r'/'%0D'}; line=${line//$'\n'/'%0A'}
             echo "::error::$line"
           done
