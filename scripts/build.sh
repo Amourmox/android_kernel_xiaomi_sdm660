@@ -57,6 +57,12 @@ cat "$BASE" > "$MERGED"
 echo "[+] Integrating BakaSU..."
 sh "$KDIR/scripts/setup_bakasu.sh"
 
+# Fix a pre-existing build break in this Qualcomm 4.19 tree: compiler.h
+# defines WRITE_ONCE as a statement macro, but lib/fault-inject.c uses it
+# in an expression -> clang "expected expression". Apply macro-safe rewrite.
+echo "[+] Applying fault-inject.c compatibility fix..."
+python3 "$KDIR/scripts/fix_fault_inject.py" "$KDIR"
+
 # ---------------------------------------------------------------------------
 # 5. Build
 # ---------------------------------------------------------------------------

@@ -31,9 +31,9 @@ MARK = "BAKASU_HOOK"  # idempotency marker
 PATCHES = {
     "fs/stat.c": [
         (
-            "SYSCALL_DEFINE2(newlstat, const char __user *, filename,\n\t\tstruct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error;\n\n\terror = vfs_lstat(filename, &stat);",
-            "SYSCALL_DEFINE2(newlstat, const char __user *, filename,\n\t\tstruct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK /* BAKASU_HOOK */\n__attribute__((hot))\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\nextern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);\n#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)\nextern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);\n#endif\n#endif\n\n\terror = vfs_lstat(filename, &stat);",
-            "stat: declarations",
+            "#include <linux/uaccess.h>\n#include <asm/unistd.h>\n",
+            "#include <linux/uaccess.h>\n#include <asm/unistd.h>\n\n#ifdef CONFIG_KSU_MANUAL_HOOK /* BAKASU_HOOK */\n__attribute__((hot))\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\nextern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);\n#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)\nextern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);\n#endif\n#endif\n",
+            "stat: declarations (file scope, after includes)",
         ),
         (
             "SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,\n\t\tstruct stat __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n\terror = vfs_fstatat(dfd, filename, &stat, flag);",
