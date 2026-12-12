@@ -1,0 +1,10 @@
+*.c   diff=cpp
+*.h   diff=cpp
+
+# Ensure scripts and workflows always use LF in the repository so they run
+# correctly on Linux GitHub Actions runners.
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+BUILD_NOTES.md text eol=lf

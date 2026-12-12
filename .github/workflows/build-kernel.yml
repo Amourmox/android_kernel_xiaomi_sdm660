@@ -1,0 +1,100 @@
+name: Build Note3 Kernel (BakaSU + BBR + F2FS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bakasu_ref:
+        description: 'BakaSU source branch/tag'
+        required: false
+        default: 'main'
+      device:
+        description: 'Device codename (config in vendor/xiaomi/)'
+        required: false
+        default: 'jason'
+  push:
+    branches:
+      - mods/enhanced
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      BAKASU_REF: ${{ github.event.inputs.bakasu_ref || 'main' }}
+      DEVICE: ${{ github.event.inputs.device || 'jason' }}
+      JOBS: '8'
+
+    steps:
+      - name: Checkout build scripts (this branch)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          path: build-scripts
+
+      - name: Checkout kernel source (lineage-22.2-4.19)
+        uses: actions/checkout@v4
+        with:
+          repository: Amourmox/android_kernel_xiaomi_sdm660
+          ref: lineage-22.2-4.19
+          fetch-depth: 1
+          path: kernel
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev \
+            libncurses-dev zip curl python3 git ccache
+          ccache -M 4G
+
+      - name: Inject build scripts into kernel tree
+        run: |
+          cp -v build-scripts/scripts/* kernel/scripts/
+          cd kernel
+          chmod +x scripts/*.sh
+
+      - name: Show feature summary
+        run: |
+          echo "BakaSU ref : $BAKASU_REF"
+          echo "Device     : $DEVICE"
+          echo "--- Applied features ---"
+          echo "  * BakaSU (KernelSU fork) - full manual hook integration"
+          echo "  * BBR (BBRv1) default + fq/fq_codel/cake qdisc"
+          echo "  * Mainline F2FS (enabled + optimized)"
+          echo "  * SUSFS explicitly disabled"
+          echo "  * Cirno cgroup-v2 freezer: SKIPPED (needs kernel >=5.0)"
+
+      - name: Build kernel
+        working-directory: kernel
+        run: bash scripts/build.sh 2>&1 | tee build.log
+
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failure-log
+          path: |
+            kernel/build.log
+            kernel/out/.config
+          if-no-files-found: warn
+
+      - name: Collect artifacts
+        if: success()
+        working-directory: kernel
+        run: |
+          mkdir -p artifacts
+          ls -1 *.zip 2>/dev/null && cp -v *.zip artifacts/ || true
+          [ -f out/arch/arm64/boot/Image.gz-dtb ] && cp -v out/arch/arm64/boot/Image.gz-dtb artifacts/ || true
+          [ -f out/arch/arm64/boot/Image.gz ] && cp -v out/arch/arm64/boot/Image.gz artifacts/ || true
+          echo "--- artifacts ---"; ls -lh artifacts/
+
+      - name: Upload artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Note3-kernel-${{ github.run_number }}
+          path: kernel/artifacts/*
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,130 @@
+#!/bin/bash
+# Cloud build driver for LineageOS 4.19 sdm660 (xiaomi jason / Note 3).
+# Designed to run inside GitHub Actions with full source checkout.
+# Produces: AnyKernel3 flashable zip + bare Image.gz-dtb
+set -euo pipefail
+
+KDIR="$(pwd)"
+OUT="$KDIR/out"
+JOBS="${JOBS:-$(nproc)}"
+CLANG_DIR="$KDIR/clang"
+AK3_DIR="$KDIR/AnyKernel3"
+DEVICE="${DEVICE:-jason}"
+
+echo "=============================================="
+echo " Kernel build: sdm660 / $DEVICE (4.19)"
+echo " Jobs: $JOBS  Clang: $CLANG_DIR"
+echo "=============================================="
+
+# ---------------------------------------------------------------------------
+# 1. Toolchain (Proton Clang - proven stable for sdm660 4.19)
+# ---------------------------------------------------------------------------
+if [ ! -d "$CLANG_DIR/bin" ]; then
+    echo "[+] Cloning Proton Clang..."
+    git clone --depth=1 https://github.com/kdrag0n/proton-clang.git "$CLANG_DIR"
+fi
+export PATH="$CLANG_DIR/bin:$PATH"
+export CLANG_TRIPLE=aarch64-linux-gnu-
+
+# ---------------------------------------------------------------------------
+# 2. Merge defconfig: base + sdm660 common + device config
+# ---------------------------------------------------------------------------
+BASE="$KDIR/arch/arm64/configs/vendor/sdm660_defconfig"
+COMMON="$KDIR/arch/arm64/configs/vendor/xiaomi/sdm660.config"
+DEVCFG="$KDIR/arch/arm64/configs/vendor/xiaomi/${DEVICE}.config"
+MERGED="$KDIR/arch/arm64/configs/vendor/${DEVICE}_mod_defconfig"
+
+echo "[+] Merging defconfigs -> ${DEVICE}_mod_defconfig"
+cat "$BASE" > "$MERGED"
+[ -f "$COMMON" ] && cat "$COMMON" >> "$MERGED"
+[ -f "$DEVCFG" ] && cat "$DEVCFG" >> "$MERGED"
+
+# ---------------------------------------------------------------------------
+# 3. Apply our optimizations (BBR / KSU / f2fs / perf) to the merged config
+#    (run against the whole configs dir so it also updates the base configs)
+# ---------------------------------------------------------------------------
+echo "[+] Applying defconfig optimizations..."
+python3 "$KDIR/scripts/apply_defconfig_mods.py" "$KDIR"
+
+# Re-merge because the optimization script updated the BASE config too
+cat "$BASE" > "$MERGED"
+[ -f "$COMMON" ] && cat "$COMMON" >> "$MERGED"
+[ -f "$DEVCFG" ] && cat "$DEVCFG" >> "$MERGED"
+
+# ---------------------------------------------------------------------------
+# 4. BakaSU integration (source + manual hooks)
+# ---------------------------------------------------------------------------
+echo "[+] Integrating BakaSU..."
+sh "$KDIR/scripts/setup_bakasu.sh"
+
+# ---------------------------------------------------------------------------
+# 5. Build
+# ---------------------------------------------------------------------------
+echo "[+] make defconfig"
+make -C "$KDIR" O="$OUT" ARCH=arm64 "${DEVICE}_mod_defconfig" \
+    CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+# Ensure our options survived olddefconfig merging (guards against choice conflicts)
+echo "[+] Verifying final .config options"
+for opt in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TCP_CONG_BBR=y \
+           CONFIG_DEFAULT_TCP_CONG=\"bbr\" CONFIG_F2FS_FS=y; do
+    grep -q "$opt" "$OUT/.config" && echo "  OK  $opt" || echo "  WARN missing: $opt"
+done
+
+echo "[+] Building kernel (jobs=$JOBS)"
+make -C "$KDIR" O="$OUT" ARCH=arm64 -j"$JOBS" \
+    CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+    CROSS_COMPILE=aarch64-linux-gnu- \
+    CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+KIMAGE="$OUT/arch/arm64/boot/Image.gz-dtb"
+[ ! -f "$KIMAGE" ] && KIMAGE="$OUT/arch/arm64/boot/Image.gz"
+[ ! -f "$KIMAGE" ] && { echo "[ERROR] no kernel image produced"; exit 1; }
+echo "[+] Kernel image: $KIMAGE ($(du -h "$KIMAGE" | cut -f1))"
+
+# ---------------------------------------------------------------------------
+# 6. AnyKernel3 packaging
+# ---------------------------------------------------------------------------
+echo "[+] Packaging AnyKernel3..."
+if [ ! -d "$AK3_DIR/.git" ]; then
+    git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_DIR"
+fi
+cp "$KIMAGE" "$AK3_DIR/"
+# Generate a minimal, jason-safe AnyKernel3 config (no ramdisk replacement)
+cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
+do.devicecheck=0
+do.modules=0
+do.systemless=1
+do.cleanup=1
+do.cleanuponabort=0
+device.name1=jason
+device.name2=Note3
+supported.versions=
+supported.patchlevels=
+block=/dev/block/bootdevice/by-name/boot
+is_slot_device=0
+ramdisk_compression=auto
+patch_vbmeta_flag=auto
+
+. tools/ak3-core.sh
+
+ui_print("=================================");
+ui_print(" Note3 (jason) - Enhanced Kernel");
+ui_print(" 4.19 + BakaSU + BBR + F2FS");
+ui_print("=================================");
+
+dump_boot
+write_boot
+AK3EOF
+
+ZIPNAME="Note3-jason-BakaSU-BBR-F2FS-$(date +%Y%m%d-%H%M).zip"
+( cd "$AK3_DIR" && zip -r9 "$KDIR/$ZIPNAME" . -x '*.git*' >/dev/null )
+
+echo ""
+echo "=============================================="
+echo " BUILD COMPLETE"
+echo " AnyKernel3 zip : $KDIR/$ZIPNAME"
+echo " Bare kernel    : $KIMAGE"
+echo "=============================================="
+# Export for workflow consumption
+echo "AK3_ZIP=$ZIPNAME" >> "$GITHUB_ENV" 2>/dev/null || true
