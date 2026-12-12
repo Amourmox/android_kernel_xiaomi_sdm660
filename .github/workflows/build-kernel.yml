@@ -51,9 +51,13 @@ jobs:
 
       - name: Inject build scripts into kernel tree
         run: |
-          cp -v build-scripts/scripts/* kernel/scripts/
+          # Only copy regular files. Never glob directories such as __pycache__,
+          # otherwise plain `cp` aborts with "omitting directory" and exits 1.
+          find build-scripts/scripts -maxdepth 1 -type f \( -name '*.py' -o -name '*.sh' \) \
+            -exec cp -v {} kernel/scripts/ \;
           cd kernel
           chmod +x scripts/*.sh
+          ls -l scripts/
 
       - name: Show feature summary
         run: |
