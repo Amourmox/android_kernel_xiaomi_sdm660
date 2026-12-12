@@ -1,0 +1,64 @@
+name: Capture build log from a prior run
+
+on:
+  push:
+    branches:
+      - ci/fetch-log
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ci/fetch-log
+
+      - name: Download build-log artifact from run 48952072356
+        uses: actions/download-artifact@v4
+        with:
+          name: build-log
+          run-id: 48952072356
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: captured
+
+      - name: Extract log and surface errors
+        id: extract
+        run: |
+          echo "=== downloaded files ==="
+          find captured -type f -maxdepth 3 -printf '%p %s bytes\n' 2>/dev/null || ls -laR captured
+          LOG=$(find captured -name 'build.log' -print -quit)
+          if [ -z "$LOG" ]; then
+            echo "::error::build.log not found in artifact"
+            echo "=== all files ==="; find captured -type f -print
+            exit 1
+          fi
+          cp "$LOG" build.log
+          CFG=$(find captured -name '.config' -print -quit)
+          [ -n "$CFG" ] && cp "$CFG" final.config || true
+          echo "=== ERROR LINES (grep) ==="
+          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target|ksu_|hook|KHDR|KALLSYMS' build.log | tail -120 || true
+          echo "=== LAST 120 LINES ==="
+          tail -120 build.log
+          echo "=== emit as annotations ==="
+          grep -nEi 'error:|fatal:|undefined reference|no such file|Error [0-9]|recipe for target' build.log | tail -20 | while IFS= read -r line; do
+            line=${line//'%'/'%25'}; line=${line//$'\r'/'%0D'}; line=${line//$'\n'/'%0A'}
+            echo "::error::$line"
+          done
+
+      - name: Push captured log to branch
+        if: always()
+        run: |
+          git config user.name "WorkBuddy"
+          git config user.email "workbuddy@local"
+          git checkout --orphan log-capture-run2
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          [ -f build.log ] && cp build.log BUILD_LOG.txt
+          [ -f final.config ] && cp final.config FINAL_CONFIG.txt
+          git add -f BUILD_LOG.txt FINAL_CONFIG.txt 2>/dev/null || true
+          git commit -m "Capture build.log from Actions run 48952072356" || echo "nothing to commit"
+          git push -f origin log-capture-run2
