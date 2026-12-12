@@ -19,6 +19,11 @@ ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 TARGETS = [
     ROOT / "arch/arm64/configs/vendor/sdm660_defconfig",
     ROOT / "arch/arm64/configs/vendor/sdm660-perf_defconfig",
+    # build.sh merges base -> xiaomi/sdm660.config -> xiaomi/<device>.config,
+    # and kconfig keeps the LAST occurrence of a symbol. QCA_CLD_WLAN=m lives
+    # in this fragment, so writing =y only into the base would be overridden.
+    # Patch the fragment itself as well (idempotent, only touches this symbol).
+    ROOT / "arch/arm64/configs/vendor/xiaomi/sdm660.config",
 ]
 
 # final desired state for simple boolean/value options
@@ -51,6 +56,11 @@ SET = {
     "CONFIG_SCHED_AUTOGROUP": "y",
     "CONFIG_CRYPTO_USER_API": "y",     # often needed by userspace tools
     "CONFIG_CRYPTO_USER_API_HASH": "y",
+    # --- WiFi: build the qcacld-3.0 driver into the kernel instead of a module ---
+    # ROM cannot load an out-of-tree wlan.ko that matches this rebuilt kernel,
+    # so the driver must be built in (=y). It is tristate with no forced-m
+    # dependency; CFG80211/ICNSS are already =y upstream.
+    "CONFIG_QCA_CLD_WLAN": "y",
 }
 
 # options that must be turned off so the 'choice' for default TCP cong is valid
