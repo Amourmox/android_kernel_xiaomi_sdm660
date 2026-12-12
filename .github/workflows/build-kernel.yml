@@ -92,19 +92,45 @@ jobs:
         working-directory: kernel
         run: |
           echo "--- AnyKernel3 flashable zip ---"
-          ls -lh Note3-jason-*.zip
+          ls -lh ak3-Note3-jason-*.zip
           echo "--- bare kernel images ---"
           ls -lh out/arch/arm64/boot/Image.gz* 2>/dev/null || true
 
-      # The flashable AnyKernel3 zip is uploaded ALONE, so the downloaded
-      # artifact contains exactly one file (GitHub wraps it in one thin zip
-      # layer). No more confusing mix with raw kernel images.
-      - name: Upload AnyKernel3 flashable zip
+      # Publish the flashable zip as a GitHub Release asset. Release assets
+      # download byte-for-byte as the original zip (no extra artifact wrapper),
+      # so users can flash it directly. Fixed asset name = stable download URL.
+      - name: Publish flashable zip to GitHub Release
+        if: success()
+        working-directory: kernel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          TAG="note3-ak3-latest"
+          SRC=$(ls -1 ak3-Note3-jason-*.zip | head -1)
+          ASSET="ak3-Note3-jason-flashable.zip"
+          cp "$SRC" "$ASSET"
+          NOTES="Note3 (jason) 4.19 kernel — BakaSU + BBR + F2FS, AnyKernel3 flashable.
+          Build #${RUN_NUM} from commit ${GITHUB_SHA}. Flash in TWRP via 'Install'."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "Note3 (jason) Kernel — AnyKernel3 (latest)" \
+              --notes "$NOTES"
+          fi
+          echo "Release asset published: $ASSET"
+          gh release view "$TAG" --json htmlUrl,assets
+
+      # Keep artifacts as a backup. The Release asset above is the primary,
+      # directly-flashable download (artifacts always get an extra zip layer).
+      - name: Upload AnyKernel3 flashable zip (backup artifact)
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AnyKernel3-Note3-${{ github.run_number }}
-          path: kernel/Note3-jason-*.zip
+          name: ak3-Note3-${{ github.run_number }}
+          path: kernel/ak3-Note3-jason-*.zip
           if-no-files-found: error
           retention-days: 30
 

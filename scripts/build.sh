@@ -131,7 +131,7 @@ dump_boot
 write_boot
 AK3EOF
 
-ZIPNAME="Note3-jason-BakaSU-BBR-F2FS-$(date +%Y%m%d-%H%M).zip"
+ZIPNAME="ak3-Note3-jason-BakaSU-BBR-F2FS-$(date +%Y%m%d-%H%M).zip"
 ( cd "$AK3_DIR" && zip -r9 "$KDIR/$ZIPNAME" . -x '*.git*' >/dev/null )
 
 echo ""
