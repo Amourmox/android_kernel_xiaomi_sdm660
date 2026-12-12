@@ -104,8 +104,18 @@ if [ ! -d "$AK3_DIR/.git" ]; then
     git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_DIR"
 fi
 cp "$KIMAGE" "$AK3_DIR/"
-# Generate a minimal, jason-safe AnyKernel3 config (no ramdisk replacement)
+# Generate a jason-safe anykernel.sh matching CURRENT osm0sis/AnyKernel3 master.
+# Two things that broke flashing before:
+#   1) modern AK3 reads UPPERCASE boot vars (BLOCK/IS_SLOT_DEVICE/...), not lowercase;
+#   2) device/property keys must live inside the properties() { '...'; } block.
+# BLOCK=boot lets AK3 auto-probe every by-name path instead of hardcoding one.
 cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
+#!/sbin/sh
+### AnyKernel3 Ramdisk Mod Script ###
+
+### AnyKernel setup ###
+properties() { '
+kernel.string=Note3 Enhanced Kernel by WorkBuddy
 do.devicecheck=0
 do.modules=0
 do.systemless=1
@@ -115,20 +125,24 @@ device.name1=jason
 device.name2=Note3
 supported.versions=
 supported.patchlevels=
-block=/dev/block/bootdevice/by-name/boot
-is_slot_device=0
-ramdisk_compression=auto
-patch_vbmeta_flag=auto
+'; }
 
-. tools/ak3-core.sh
+### AnyKernel install ###
+BLOCK=boot;
+IS_SLOT_DEVICE=0;
+RAMDISK_COMPRESSION=auto;
+PATCH_VBMETA_FLAG=auto;
+
+. tools/ak3-core.sh;
 
 ui_print("=================================");
 ui_print(" Note3 (jason) - Enhanced Kernel");
 ui_print(" 4.19 + BakaSU + BBR + F2FS");
 ui_print("=================================");
 
-dump_boot
-write_boot
+dump_boot;
+write_boot;
+## end boot install
 AK3EOF
 
 ZIPNAME="ak3-Note3-jason-BakaSU-BBR-F2FS-$(date +%Y%m%d-%H%M).zip"
