@@ -87,21 +87,34 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Collect artifacts
+      - name: Verify artifacts
         if: success()
         working-directory: kernel
         run: |
-          mkdir -p artifacts
-          ls -1 *.zip 2>/dev/null && cp -v *.zip artifacts/ || true
-          [ -f out/arch/arm64/boot/Image.gz-dtb ] && cp -v out/arch/arm64/boot/Image.gz-dtb artifacts/ || true
-          [ -f out/arch/arm64/boot/Image.gz ] && cp -v out/arch/arm64/boot/Image.gz artifacts/ || true
-          echo "--- artifacts ---"; ls -lh artifacts/
+          echo "--- AnyKernel3 flashable zip ---"
+          ls -lh Note3-jason-*.zip
+          echo "--- bare kernel images ---"
+          ls -lh out/arch/arm64/boot/Image.gz* 2>/dev/null || true
 
-      - name: Upload artifacts
+      # The flashable AnyKernel3 zip is uploaded ALONE, so the downloaded
+      # artifact contains exactly one file (GitHub wraps it in one thin zip
+      # layer). No more confusing mix with raw kernel images.
+      - name: Upload AnyKernel3 flashable zip
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Note3-kernel-${{ github.run_number }}
-          path: kernel/artifacts/*
+          name: AnyKernel3-Note3-${{ github.run_number }}
+          path: kernel/Note3-jason-*.zip
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload bare kernel images
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Image-Note3-${{ github.run_number }}
+          path: |
+            kernel/out/arch/arm64/boot/Image.gz-dtb
+            kernel/out/arch/arm64/boot/Image.gz
+          if-no-files-found: warn
           retention-days: 30
