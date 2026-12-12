@@ -61,7 +61,9 @@ sh "$KDIR/scripts/setup_bakasu.sh"
 # 5. Build
 # ---------------------------------------------------------------------------
 echo "[+] make defconfig"
-make -C "$KDIR" O="$OUT" ARCH=arm64 "${DEVICE}_mod_defconfig" \
+# Config lives under configs/vendor/ -> target must carry the vendor/ prefix,
+# otherwise kconfig searches configs/ root and fails with "No such file".
+make -C "$KDIR" O="$OUT" ARCH=arm64 "vendor/${DEVICE}_mod_defconfig" \
     CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
 # Ensure our options survived olddefconfig merging (guards against choice conflicts)

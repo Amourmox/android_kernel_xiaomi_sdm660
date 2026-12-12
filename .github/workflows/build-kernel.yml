@@ -68,17 +68,20 @@ jobs:
 
       - name: Build kernel
         working-directory: kernel
-        run: bash scripts/build.sh 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          bash scripts/build.sh 2>&1 | tee build.log
 
-      - name: Upload failure log
-        if: failure()
+      - name: Upload build log (always, for diagnosis)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-failure-log
+          name: build-log
           path: |
             kernel/build.log
             kernel/out/.config
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Collect artifacts
         if: success()
