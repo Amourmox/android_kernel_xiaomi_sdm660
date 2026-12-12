@@ -121,7 +121,7 @@ jobs:
               --notes "$NOTES"
           fi
           echo "Release asset published: $ASSET"
-          gh release view "$TAG" --json htmlUrl,assets
+          gh release view "$TAG" --json url,assets
 
       # Keep artifacts as a backup. The Release asset above is the primary,
       # directly-flashable download (artifacts always get an extra zip layer).
