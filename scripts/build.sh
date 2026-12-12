@@ -63,8 +63,9 @@ sh "$KDIR/scripts/setup_bakasu.sh"
 echo "[+] Applying fault-inject.c compatibility fix..."
 python3 "$KDIR/scripts/fix_fault_inject.py" "$KDIR"
 
-# This tree declares Qualcomm memory vendor hooks but never instantiates their
-# tracepoints -> link fails with __tracepoint_android_vh_set_memory_* undefined.
+# This tree declares Qualcomm vendor hooks (memory.h, syscall_check.h) but never
+# instantiates their tracepoints -> link fails with __tracepoint_android_vh_* undefined.
+# Instantiate every hook header in its own TU to avoid the whole class at once.
 echo "[+] Instantiating Qualcomm vendor-hook tracepoints..."
 python3 "$KDIR/scripts/fix_vendor_hooks.py" "$KDIR"
 
